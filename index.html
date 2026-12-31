@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Shares</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Shares">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="claude:search" content="A portfolio tracker for shares. Record what you bought, the buy price, current price and target price, and see profit or loss and progress toward each target. A simple ledger-style investment log and price target watchlist.">
+<style>
+:root{--bg:#000;--card:#111113;--ink:#fff;--mute:#9a9aa0;--line:#2a2a2e;--green:#62d68b;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:600px;margin:auto;padding:16px}
+h1{font-size:1.5rem;margin:4px 0}
+p{margin:6px 0;color:var(--mute)}
+form,#list,.tot{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px 16px;margin:12px 0}
+#list:empty,#totals:empty{display:none}
+.tot b{display:block;font-size:2rem}
+article{padding:12px 0;border-bottom:1px solid var(--line)}article:last-child{border:0}
+.head{display:flex;gap:12px;align-items:center}
+.logo{flex:none;width:58px;height:58px;border-radius:14px;background:#fff;color:#000;display:grid;place-items:center;font-weight:800;font-size:1.1rem}
+.mid{flex:1;min-width:0}.mid strong{display:block;font-size:1.3rem}
+.pct{text-align:right;font-size:1.4rem;font-weight:700}
+small{display:block;color:var(--mute);font-size:.85rem;font-weight:400}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:12px 0 6px}
+.bar i{display:block;height:100%;background:var(--green);border-radius:5px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{font-size:.85rem;color:var(--mute)}
+input,select{width:100%;margin-top:3px;padding:9px;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px}
+button{font:inherit;padding:9px 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.main{grid-column:1/-1;background:var(--green);color:#000;font-weight:700}
+.logo img{width:100%;height:100%;object-fit:cover;border-radius:14px}
+#view{position:fixed;inset:0;background:#000e;display:grid;place-items:center;padding:20px;z-index:20}#view[hidden]{display:none}#view img{max-width:100%;max-height:80vh}
+article button{padding:4px 12px;font-size:.85rem;margin:6px 6px 0 0}
+</style></head><body><main>
+<h1>My share targets</h1>
+<p id="status">Loading your shares…</p>
+<div id="totals"></div>
+<div id="list"></div>
+<form id="f">
+<label>Share name<input name="name" required></label>
+<label>Invested in<select name="cur"><option value="RM">MYR (RM)</option><option value="S$">SGD (S$)</option><option value="US$">USD (US$)</option></select></label>
+<label style="grid-column:1/-1">Picture (optional)<input id="pic" type="file" accept="image/*"></label>
+<label>Shares owned<input name="units" type="number" step="any" min="0" required></label>
+<label>Target shares<input name="goal" type="number" step="any" min="1" required></label>
+<label>Dividend per share a year<input name="dps" type="number" step="any" min="0"></label>
+<label>Average buy price<input name="buy" type="number" step="any" min="0"></label>
+<button class="main" id="save" disabled>Add share</button>
+<button type="button" id="cancel" style="grid-column:1/-1" hidden>Cancel edit</button>
+</form>
+<p>Bought more? Tap Edit and update your shares owned. Dividends are estimates from the figure you enter.</p>
+</main>
+<div id="view" hidden onclick="this.hidden=true"><img alt="Share picture, tap to close"></div>
+<script>
+const $=s=>document.querySelector(s),f=$('#f');
+let items={},editing=null,col=null,armed=null;
+const n=(v,d=0)=>Number(v).toLocaleString('en-MY',{minimumFractionDigits:d,maximumFractionDigits:d||3});
+function el(t,text,cls){const e=document.createElement(t);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function render(){
+ const L=$('#list'),T=$('#totals'),sum={};L.textContent='';T.textContent='';
+ for(const[id,s]of Object.entries(items)){
+  const div=s.units*(s.dps||0);if(div)sum[s.cur]=(sum[s.cur]||0)+div;
+  const pct=s.goal?s.units/s.goal*100:0;
+  const a=el('article'),h=el('div',null,'head'),m=el('div',null,'mid'),r=el('div',s.goal?pct.toFixed(2)+'%':'—','pct');
+  m.append(el('span',s.name),el('strong',n(s.units)+' shares'),el('small',!s.goal?'Tap Edit to set a target':s.units>=s.goal?'Target reached':n(s.goal-s.units)+' shares to go'));
+  r.append(el('small','of target'));const tile=el('div',s.pic?null:s.name.slice(0,3).toUpperCase(),'logo');
+  if(s.pic&&s.pic.startsWith('data:image/')){const im=el('img');im.src=s.pic;im.alt=s.name;tile.append(im);tile.onclick=()=>{$('#view img').src=s.pic;$('#view').hidden=false}}
+  h.append(tile,m,r);
+  const bar=el('div',null,'bar'),i=el('i');i.style.width=Math.min(100,pct)+'%';bar.append(i);
+  a.append(h,bar);
+  const info=[];if(div)info.push(`Est. dividend ${s.cur} ${n(div,2)} a year`);if(s.buy)info.push(`Cost ${s.cur} ${n(s.units*s.buy,2)}`);
+  if(info.length)a.append(el('small',info.join(', ')));
+  const e=el('button','Edit'),d=el('button',armed===id?'Tap again to delete':'Delete');
+  e.onclick=()=>{editing=id;f.reset();for(const k in s)if(f[k])f[k].value=s[k];$('#save').textContent='Save changes';$('#cancel').hidden=false;f.scrollIntoView()};
+  d.onclick=async()=>{if(armed!==id){armed=id;render();return}armed=null;try{await store.del(id);delete items[id];if(editing===id)reset()}catch(x){$('#status').textContent='Couldn’t delete. Try again.'}render()};
+  a.append(e,d);L.append(a);
+ }
+ const t=Object.entries(sum);
+ if(t.length){const b=el('div',null,'tot');b.append(el('small','Estimated dividends a year'));for(const[c,v]of t)b.append(el('b',`${c} ${n(v,2)}`));T.append(b)}
+ if(!Object.keys(items).length)L.append(el('p','No shares yet. Add your first one below.'));
+}
+function reset(){editing=null;f.reset();$('#save').textContent='Add share';$('#cancel').hidden=true}
+$('#cancel').onclick=reset;
+const local={
+ load(){try{return JSON.parse(localStorage.getItem('shares'))||{}}catch(e){return{}}},
+ keep(o){localStorage.setItem('shares',JSON.stringify(o))},
+ async set(id,v){this.keep({...items,[id]:v})},
+ async del(id){const o={...items};delete o[id];this.keep(o)}
+};
+let store=local;
+f.onsubmit=async ev=>{ev.preventDefault();
+ const s=Object.fromEntries(new FormData(f));for(const k of['units','goal','dps','buy'])s[k]=+s[k];
+ Object.assign(s,{...items[editing],...s});
+ const file=$('#pic').files[0];
+ if(file){try{const bmp=await createImageBitmap(file),k=Math.min(1,600/Math.max(bmp.width,bmp.height)),cv=document.createElement('canvas');cv.width=bmp.width*k;cv.height=bmp.height*k;cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);s.pic=cv.toDataURL('image/jpeg',.7)}catch(x){$('#status').textContent='Couldn’t read that picture. Try another.';return}}const id=editing||'s'+Date.now();$('#save').disabled=true;
+ try{await store.set(id,s);items[id]=s;reset();render()}catch(x){$('#status').textContent='Couldn’t save. Try again.'}
+ $('#save').disabled=false};
+(async()=>{
+ try{
+  const c=window.claude,db=c&&await c.use('db'),user=c&&await c.use('user');
+  if(db&&user){
+   col=db.collection('data/users/'+await user.id());
+   const snap=await col.get();snap.docs.forEach(d=>items[d.id]={...d.data()});
+   store={set:(id,v)=>col.doc(id).set(v),del:id=>col.doc(id).delete()};
+   $('#status').textContent='Saved privately to your account.';
+  }else{items=local.load();$('#status').textContent='Saved on this iPhone only.'}
+ }catch(x){$('#status').textContent='Couldn’t load your shares. Reload to try again.';return}
+ $('#save').disabled=false;render();
+})();
+</script></body></html>
